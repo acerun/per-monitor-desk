@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0)'
+        required: true
+        default: 'v0.1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Run unit tests
+        run: cargo test --locked
+
+      - name: Run Clippy lints
+        run: cargo clippy --all-targets --locked -- -D warnings
+
+      - name: Build Release binary
+        run: cargo build --release --locked
+
+      - name: Package artifacts & checksums
+        id: pkg
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Path "target/release/per-monitor-desk.exe" -Destination "dist/per-monitor-desk.exe"
+
+          $exeItem = Get-Item "dist/per-monitor-desk.exe"
+          $sizeKb = [math]::Round($exeItem.Length / 1KB, 1)
+          $sha256 = (Get-FileHash "dist/per-monitor-desk.exe" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "dist/SHA256SUMS.txt" -Value "$sha256  per-monitor-desk.exe" -Encoding ascii
+
+          $notes = @'
+          ## per-monitor-desk __TAG__
+
+          轻量级 Windows 10/11 多显示器独立“显示桌面”工具（零外部依赖原生 Win32 单文件）。
+
+          ### 下载与使用
+          1. 下载下方附件 **`per-monitor-desk.exe`**（大小约 **__SIZE_KB__ KB**，无 UPX 加壳）。
+          2. 放置到任意目录直接双击运行（后台静默运行，无控制台黑框）。
+          3. 左键点击任意显示器右下角悬浮条即可仅最小化/恢复该屏窗口；右键托盘图标或右下角悬浮条可调整外观、宽度、全屏避让、全局快捷键及开启开机自启。
+
+          ### 校验信息
+          - **架构**：`x86_64-pc-windows-msvc`（Windows 10 1703+ / Windows 11）
+          - **SHA256 (`per-monitor-desk.exe`)**：`__SHA256__`
+          '@
+          $notes = $notes.Replace('__TAG__', $tag).Replace('__SIZE_KB__', "$sizeKb").Replace('__SHA256__', $sha256)
+          Set-Content -Path "dist/RELEASE_NOTES.md" -Value $notes -Encoding utf8
+
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "${{ steps.pkg.outputs.tag }}"
+          $PSNativeCommandUseErrorActionPreference = $false
+          $ErrorActionPreference = 'Continue'
+          gh release view $tag *> $null
+          $exists = ($LASTEXITCODE -eq 0)
+          $ErrorActionPreference = 'Stop'
+          if ($exists) {
+            gh release upload $tag dist/per-monitor-desk.exe dist/SHA256SUMS.txt --clobber
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            gh release edit $tag --title "per-monitor-desk $tag" --notes-file dist/RELEASE_NOTES.md
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            gh release create $tag dist/per-monitor-desk.exe dist/SHA256SUMS.txt --title "per-monitor-desk $tag" --notes-file dist/RELEASE_NOTES.md
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }

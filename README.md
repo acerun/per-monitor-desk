@@ -41,7 +41,13 @@
 - **开机自动启动**（移动 `.exe` 路径后重新勾选一次即可更新路径）
 - **重新检测显示器位置** / **退出**
 
-## 快速编译与验证
+## 下载与编译
+
+### 直接下载（推荐）
+
+前往 **[GitHub Releases](https://github.com/acerun/per-monitor-desk/releases/latest)** 下载单文件 `per-monitor-desk.exe`，放置到任意目录双击即可运行（无需安装 Rust 工具链）。
+
+### 从源码编译与验证
 
 环境要求：Windows 10（1703+）或 Windows 11，已安装 Rust 工具链（`rustup`，推荐 `x86_64-pc-windows-msvc`）。
 
