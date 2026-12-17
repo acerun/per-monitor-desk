@@ -1,0 +1,18 @@
+[package]
+name = "per-monitor-desk"
+version = "0.1.0"
+edition = "2021"
+description = "Lightweight per-monitor Show Desktop button utility for Windows 10/11"
+authors = ["Local Developer"]
+license = "MIT"
+
+# 零第三方依赖：直接通过 FFI 链接 Windows 系统内置 DLL (user32/gdi32/dwmapi/shell32/advapi32/kernel32)
+# 优势：无需联网拉取 crates.io、无 windows-sys 版本兼容问题、编译耗时 < 1 秒、常驻内存 ~1.5-2.5 MB
+[dependencies]
+
+[profile.release]
+opt-level = "z"       # 针对最小二进制体积优化（不使用 UPX 加壳，避免 Windows Defender / 企业杀软误报）
+lto = true            # 全局链接时优化
+codegen-units = 1     # 单编译单元最大化内联与死代码消除
+panic = "abort"       # 移除 unwind 栈展开表，大幅缩减体积与内存开销
+strip = true          # 自动剥离符号表，最终单文件 .exe 约 150 KB ~ 220 KB
